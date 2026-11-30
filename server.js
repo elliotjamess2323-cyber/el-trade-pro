@@ -17,10 +17,43 @@ const SYMBOLS = (
   .map(s => s.trim())
   .filter(Boolean);
 
+// -------------------- CORS CONFIGURATION --------------------
+
+const ALLOWED_ORIGINS = [
+  "https://el-trade-pro.netlify.app"
+];
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+
+  if (ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
+
+  res.setHeader(
+    "Access-Control-Allow-Methods",
+    "GET, OPTIONS"
+  );
+
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization"
+  );
+
+  if (req.method === "OPTIONS") {
+    return res.sendStatus(204);
+  }
+
+  next();
+});
+
+// -------------------- MARKET DATA --------------------
+
 let tdSocket = null;
 let reconnectTimer = null;
 
-// ==================== MARKET NEWS ====================
+// -------------------- MARKET NEWS CACHE --------------------
 
 const NEWS_CACHE_MS = 15 * 60 * 1000;
 
@@ -57,6 +90,7 @@ function tag(item, name) {
   );
 
   const match = item.match(re);
+
   return match ? decodeXml(match[1]) : "";
 }
 
@@ -114,6 +148,8 @@ async function fetchRss(query, fallbackType) {
     };
   }).filter(item => item.title && item.url);
 }
+
+// -------------------- REFRESH NEWS --------------------
 
 async function refreshNews() {
   if (newsRefreshPromise) {
@@ -184,18 +220,15 @@ async function refreshNews() {
   }
 }
 
-// ==================== API ROUTES ====================
+// -------------------- API ROUTES --------------------
 
 app.get("/", (req, res) => {
   res.json({
     name: "EL TRADE PRO Gateway",
-
     status:
-      tdSocket &&
-      tdSocket.readyState === WebSocket.OPEN
+      tdSocket && tdSocket.readyState === WebSocket.OPEN
         ? "connected"
         : "connecting",
-
     symbols: SYMBOLS,
     news: "/api/news"
   });
@@ -257,6 +290,7 @@ app.get("/api/news", async (req, res) => {
 });
 
 // Refresh berita setiap 15 menit.
+
 setInterval(() => {
   refreshNews().catch(error =>
     console.error(
@@ -266,7 +300,7 @@ setInterval(() => {
   );
 }, NEWS_CACHE_MS);
 
-// ==================== TWELVE DATA ====================
+// -------------------- TWELVE DATA PRICE GATEWAY --------------------
 
 function broadcast(data) {
   const message = JSON.stringify(data);
@@ -360,21 +394,19 @@ function connectTwelveData() {
   });
 }
 
-// ==================== CLIENT CONNECTION ====================
+// -------------------- WEBSOCKET CLIENT --------------------
 
 wss.on("connection", socket => {
   socket.send(JSON.stringify({
     type: "status",
-
     status:
-      tdSocket &&
-      tdSocket.readyState === WebSocket.OPEN
+      tdSocket && tdSocket.readyState === WebSocket.OPEN
         ? "connected"
         : "connecting"
   }));
 });
 
-// ==================== START SERVER ====================
+// -------------------- START SERVER --------------------
 
 server.listen(PORT, () => {
   console.log(
